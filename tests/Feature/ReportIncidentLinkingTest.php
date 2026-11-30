@@ -6,6 +6,10 @@
     use App\Models\Incident;
     use Illuminate\Foundation\Testing\RefreshDatabase;
     use Tests\TestCase;
+    use App\Enums\UserRole;
+    use App\Models\Report;
+    use App\Models\User;
+    use Laravel\Sanctum\Sanctum;
 
     class ReportIncidentLinkingTest extends TestCase
     {
@@ -121,4 +125,72 @@
             $this->assertDatabaseCount('incidents', 1);
             $this->assertDatabaseCount('reports', 1);
         }
+
+        public function test_rejects_category_different_from_linked_incident(): void
+            {
+                $operator = User::factory()->create([
+                    'role' => UserRole::OPERATOR,
+                ]);
+
+                Sanctum::actingAs($operator);
+
+                $category = Category::factory()->create();
+                $newCategory = Category::factory()->create();
+
+                $incident = Incident::factory()->create([
+                    'category_id' => $category->id,
+                ]);
+
+                $report = Report::factory()->create([
+                    'incident_id' => $incident->id,
+                    'category_id' => $category->id,
+                ]);
+
+                $response = $this->patchJson("/api/reports/{$report->id}", [
+                    'category_id' => $newCategory->id,
+                ]);
+
+                $response->assertUnprocessable()
+                    ->assertJsonValidationErrors(['category_id']);
+
+                $this->assertDatabaseHas('reports', [
+                    'id' => $report->id,
+                    'category_id' => $category->id,
+                    'incident_id' => $incident->id,
+                ]);
+            }
+
+            public function test_accepts_category_matching_linked_incident(): void
+            {
+                $operator = User::factory()->create([
+                    'role' => UserRole::OPERATOR,
+                ]);
+
+                Sanctum::actingAs($operator);
+
+                $category = Category::factory()->create();
+
+                $incident = Incident::factory()->create([
+                    'category_id' => $category->id,
+                ]);
+
+                $report = Report::factory()->create([
+                    'incident_id' => $incident->id,
+                    'category_id' => $category->id,
+                ]);
+
+                $response = $this->patchJson("/api/reports/{$report->id}", [
+                    'category_id' => $category->id,
+                    'description' => 'Updated report description',
+                ]);
+
+                $response->assertSuccessful();
+
+                $this->assertDatabaseHas('reports', [
+                    'id' => $report->id,
+                    'category_id' => $category->id,
+                    'incident_id' => $incident->id,
+                    'description' => 'Updated report description',
+                ]);
+            }
     }
