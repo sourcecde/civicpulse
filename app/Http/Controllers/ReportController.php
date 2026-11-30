@@ -136,6 +136,16 @@ class ReportController extends Controller
             'reporter_email' => 'sometimes|email',
         ]);
 
+        if (
+            $report->incident_id !== null &&
+            isset($validated['category_id']) &&
+            $report->incident->category_id != $validated['category_id']
+        ) {
+            throw ValidationException::withMessages([
+                'category_id' => 'The category must match the linked incident category.',
+            ]);
+        }
+
         if (isset($validated['latitude'], $validated['longitude'])) {
             $validated['location'] = sprintf(
                 'SRID=4326;POINT(%s %s)',
@@ -144,11 +154,11 @@ class ReportController extends Controller
             );
         }
 
-            unset($validated['latitude'], $validated['longitude']);
+        unset($validated['latitude'], $validated['longitude']);
 
-            $report->update($validated);
+        $report->update($validated);
 
-            return ReportResource::make($report);
+        return ReportResource::make($report);
     }
 
     public function guestShow(Request $request, string $trackingNumber)
